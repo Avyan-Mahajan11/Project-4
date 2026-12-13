@@ -64,18 +64,43 @@ public final class VirtualWorld extends PApplet {
         scheduler.updateOnTime(frameTime);
     }
 
-    // Just for debugging and for P5
-    // Be sure to refactor this method as appropriate
+    //create an explosion which turns trees into stumps nearby
     public void mousePressed() {
         Point pressed = mouseToPoint();
-        System.out.println("CLICK! " + pressed.x + ", " + pressed.y);
+
+        explodeArea(pressed,1);
 
         Optional<Entity> entityOptional = world.getOccupant(pressed);
         if (entityOptional.isPresent()) {
             Entity entity = entityOptional.get();
             System.out.println(entity.getId() + ": " + entity.getClass());
         }
+    }
 
+    //Sets the background for all tiles in given radius from given point to crater
+    private void explodeArea(Point pnt, int radius){
+        Background background = new Background("crater",imageStore.getImageList("crater"));
+        int x = pnt.x;
+        int y = pnt.y;
+        for(int i = -1 * radius; i <= radius; i++){
+            for(int j = -1 * radius; j <= radius; j++){
+                Point change = new Point(x + i, y + j);
+                if(world.withinBounds(change)) {
+                    world.setBackgroundCell(change, background);
+                    if(world.isOccupied(change)) {
+                        if(world.getOccupancyCell(change) instanceof Tree || world.getOccupancyCell(change) instanceof Plant) {
+                            world.removeEntity(scheduler,world.getOccupancyCell(change));
+                            world.addEntity(new Stump(Stump.STUMP_KEY + "_explode",change,imageStore.getImageList(Stump.STUMP_KEY)));
+                        }
+                    }
+                }
+            }
+        }
+        if(world.isOccupied(pnt))
+            world.removeEntity(scheduler,world.getOccupancyCell(pnt));
+        Ashy ash = new Ashy(Ashy.ASHY_KEY,pnt,imageStore.getImageList(Ashy.ASHY_KEY),Ashy.ASHY_ACTION_PERIOD,Ashy.ASHY_ANIMATION_PERIOD,Ashy.ASHY_DEFAULT_HEALTH);
+        world.addEntity(ash);
+        ash.scheduleActions(scheduler, world, imageStore);
     }
 
     public void scheduleActions(WorldModel world, EventScheduler scheduler, ImageStore imageStore) {
@@ -98,10 +123,10 @@ public final class VirtualWorld extends PApplet {
             int dy = 0;
 
             switch (keyCode) {
-                case UP -> dy -= 1;
-                case DOWN -> dy += 1;
-                case LEFT -> dx -= 1;
-                case RIGHT -> dx += 1;
+                case UP, 87 -> dy -= 1;
+                case DOWN,83 -> dy += 1;
+                case LEFT,65 -> dx -= 1;
+                case RIGHT,68 -> dx += 1;
             }
             view.shiftView(dx, dy);
         }
