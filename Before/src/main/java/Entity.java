@@ -49,6 +49,10 @@ public class Entity {
     public static final double TREE_ACTION_MIN = 1.000;
     public static final int TREE_HEALTH_MAX = 3;
     public static final int TREE_HEALTH_MIN = 1;
+    public static final String ASHY_KEY  = "ashy";
+    public static final double ASHY_ACTION_PERIOD = 1;
+    public static final double ASHY_ANIMATION_PERIOD = ASHY_ACTION_PERIOD/4;
+    public static final int ASHY_DEFAULT_HEALTH = 10;
 
     // Instance variables
     private final EntityKind kind;
@@ -62,6 +66,8 @@ public class Entity {
     private final double animationPeriod;
     private int health;
     private final int healthLimit;
+    private List<PImage> animations = null;
+    private boolean alive = true;
 
     /**
      * Creates a new Entity.
@@ -135,7 +141,10 @@ public class Entity {
     }
 
     public PImage getCurrentImage(){
-        return this.images.get(this.imageIndex % this.images.size());
+        if(this.animations == null)
+            return this.images.get(this.imageIndex % this.images.size());
+        else
+            return this.animations.get(this.imageIndex% this.animations.size());
     }
 
     public Point nextPositionDude(WorldModel world, Point destPos) {
@@ -210,6 +219,49 @@ public class Entity {
             }
             return false;
         }
+    }
+
+    // moves the ashy to the nearest tree, and manages health
+    public boolean moveToAshy(WorldModel world, Entity target, EventScheduler scheduler, ImageStore imageStore) {
+        if (this.getPosition().adjacent(target.getPosition())) {
+            if(handleHealth(world,this.getPosition(),scheduler, imageStore)) return false;
+            setAnimation(imageStore.getImageList("ashy_burn"));
+            world.removeEntity(scheduler, target);
+            return true;
+        } else {
+            Point nextPos = this.nextPositionDude(world, target.getPosition());
+            if(handleHealth(world,nextPos,scheduler, imageStore)) return false;
+            if (!this.getPosition().equals(nextPos)) {
+                world.moveEntity(scheduler, this, nextPos);
+            }
+            return false;
+        }
+    }
+
+    //Handles the health, and if the ashy is dead then it spawns a stump and crater
+    private boolean handleHealth(WorldModel world, Point pos, EventScheduler scheduler, ImageStore imageStore){
+        Background back = world.getBackgroundCell(pos);
+        if(back.getId().equals("crater")){
+            this.health+=2;
+            setAnimation(imageStore.getImageList("ashy_heal"));
+        }else{
+            this.health--;
+            setAnimation(imageStore.getImageList("ashy_hurt"));
+        }
+
+        if(getHealth() < 0){
+            this.alive = false;
+            world.removeEntity(scheduler,this);
+            world.addEntity(createStump(STUMP_KEY + "_ashy",pos,imageStore.getImageList(STUMP_KEY)));
+            world.setBackgroundCell(pos,new Background("crater",imageStore.getImageList("crater")));
+        }
+        return !this.alive;
+    }
+
+    //helper method to set more than one frame of animation, and different sets for different cases
+    public void setAnimation(List<PImage> imgs) {
+        this.animations = imgs;
+        this.imageIndex = 0;
     }
 
     public boolean transformSapling(WorldModel world, EventScheduler scheduler, ImageStore imageStore) {
@@ -319,6 +371,11 @@ public class Entity {
                 scheduler.scheduleEvent(this, Action.createAnimationAction(this, 0), getAnimationPeriod());
                 break;
 
+            case ASHY:
+                scheduler.scheduleEvent(this, Action.createActivityAction(this, world, imageStore), this.actionPeriod);
+                scheduler.scheduleEvent(this, Action.createAnimationAction(this, 0), getAnimationPeriod());
+                break;
+
             default:
         }
     }
@@ -374,9 +431,26 @@ public class Entity {
         }
     }
 
+    //Makes ashy move, animate, die, and make a tree into a stump
+    public void executeAshyActivity(WorldModel world, ImageStore imageStore, EventScheduler scheduler) {
+        Optional<Entity> ashyTarget = world.findNearest(this.getPosition(), new ArrayList<>(List.of(EntityKind.TREE)));
+
+        if (ashyTarget.isPresent()) {
+            Point tgtPos = ashyTarget.get().getPosition();
+
+            if(this.moveToAshy(world, ashyTarget.get(), scheduler, imageStore)) {
+                Entity stump = createStump(STUMP_KEY + "_" + ashyTarget.get().getId(), tgtPos, imageStore.getImageList(STUMP_KEY));
+
+                world.addEntity(stump);
+            }
+        }
+        if(this.alive)
+            scheduler.scheduleEvent(this, Action.createActivityAction(this, world, imageStore), this.actionPeriod);
+    }
+
     public double getAnimationPeriod() {
         return switch (this.kind) {
-            case DUDE_FULL, DUDE_NOT_FULL, OBSTACLE, FAIRY, SAPLING, TREE -> this.animationPeriod;
+            case DUDE_FULL, DUDE_NOT_FULL, OBSTACLE, FAIRY, SAPLING, TREE, ASHY -> this.animationPeriod;
             default ->
                     throw new UnsupportedOperationException(String.format("getAnimationPeriod not supported for %s", this.kind));
         };
@@ -493,5 +567,19 @@ public class Entity {
      */
     public static Entity createDudeFull(String id, Point position, double actionPeriod, double animationPeriod, int resourceLimit, List<PImage> images) {
         return new Entity(EntityKind.DUDE_FULL, id, position, images, resourceLimit, 0, actionPeriod, animationPeriod, 0, 0);
+    }
+
+    /**
+     * Creates a new Ashy
+     * @param id The Ashy's id.
+     * @param position The Ashy's x,y position in the World.
+     * @param actionPeriod The time (seconds) taken for each activity.
+     * @param animationPeriod The time (seconds) taken for each animation.
+     * @param images Images to use for the Ashy.
+     * @param health The health of the Ashy
+     * @return a new Entity whose type is Ashy.
+     */
+    public static Entity createAshy(String id, Point position, double actionPeriod, double animationPeriod, List<PImage> images, int health) {
+        return new Entity(EntityKind.ASHY, id, position, images, 0, 0, actionPeriod, animationPeriod, health, 0);
     }
 }
