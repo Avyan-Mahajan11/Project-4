@@ -30,6 +30,7 @@ public class Fairy extends Movable {
                         Sapling.SAPLING_ACTION_ANIMATION_PERIOD, 0, Sapling.SAPLING_HEALTH_LIMIT);
 
                 world.addEntity(sapling);
+                world.setBackgroundCell(sapling.getPosition(),new Background("grass",imageStore.getImageList("grass")));
                 sapling.scheduleActions(scheduler, world, imageStore);
             }
         }
