@@ -60,7 +60,8 @@ public final class VirtualWorld extends PApplet {
     // Be sure to refactor this method as appropriate
     public void mousePressed() {
         Point pressed = mouseToPoint();
-        System.out.println("CLICK! " + pressed.x + ", " + pressed.y);
+
+        explodeArea(pressed,1);
 
         Optional<Entity> entityOptional = world.getOccupant(pressed);
         if (entityOptional.isPresent()) {
@@ -68,6 +69,32 @@ public final class VirtualWorld extends PApplet {
             System.out.println(entity.getId() + ": " + entity.getKind() + " : " + entity.getHealth());
         }
 
+    }
+
+    //Sets the background for all tiles in given radius from given point to crater
+    private void explodeArea(Point pnt, int radius){
+        Background background = new Background("crater",imageStore.getImageList("crater"));
+        int x = pnt.x;
+        int y = pnt.y;
+        for(int i = -1 * radius; i <= radius; i++){
+            for(int j = -1 * radius; j <= radius; j++){
+                Point change = new Point(x + i, y + j);
+                if(world.withinBounds(change)) {
+                    world.setBackgroundCell(change, background);
+                    if(world.isOccupied(change)) {
+                        if(world.getOccupancyCell(change).getKind() == EntityKind.TREE|| world.getOccupancyCell(change).getKind() == EntityKind.SAPLING) {
+                            world.removeEntity(scheduler,world.getOccupancyCell(change));
+                            world.addEntity(Entity.createStump(Entity.STUMP_KEY + "_explode",change,imageStore.getImageList(Entity.STUMP_KEY)));
+                        }
+                    }
+                }
+            }
+        }
+        if(world.isOccupied(pnt))
+            world.removeEntity(scheduler,world.getOccupancyCell(pnt));
+        Entity ash = Entity.createAshy(Entity.ASHY_KEY, pnt, Entity.ASHY_ACTION_PERIOD, Entity.ASHY_ANIMATION_PERIOD, imageStore.getImageList(Entity.ASHY_KEY),Entity.ASHY_DEFAULT_HEALTH);
+        world.addEntity(ash);
+        ash.scheduleActions(scheduler, world, imageStore);
     }
 
     public void scheduleActions(WorldModel world, EventScheduler scheduler, ImageStore imageStore) {
